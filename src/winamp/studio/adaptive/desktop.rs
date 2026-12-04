@@ -97,7 +97,7 @@ pub(super) fn ListRow(
         x: area.x,
         y: area.y,
     };
-    cranpose_core::LaunchedEffect((hovered, label.clone()), move |_| {
+    cranpose_core::LaunchedEffect((hovered, label.clone()), async move |_| {
         if hovered && !help.text.is_empty() && help.text != help.label {
             hints.set(Some(help.clone()));
         } else if hints

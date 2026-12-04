@@ -1644,3 +1644,60 @@ fn player_stack_keeps_its_ratio_when_the_host_changes_shape() {
         assert!(stacked_surface_height(&state, layout) <= height + 0.01);
     }
 }
+
+#[test]
+fn outside_commands_bring_the_player_in_line_with_the_media() {
+    use cranpose_services::MediaCommand;
+    let playing = || WinampState {
+        playlist: Rc::new(vec![Track {
+            title: "Lost Inside".into(),
+            path: Some("http://drive/music/lost.mp3".into()),
+            duration_seconds: Some(487.0),
+        }]),
+        current_index: Some(0),
+        playback: PlaybackState::Playing,
+        ..Default::default()
+    };
+
+    // Headphones went away: Cranpose paused the media, so Play must resume rather than restart.
+    let mut s = playing();
+    assert_eq!(
+        follow_media_command(&mut s, MediaCommand::Pause, false),
+        None
+    );
+    assert_eq!(s.playback, PlaybackState::Paused);
+    assert_eq!(follow_media_command(&mut s, MediaCommand::Play, true), None);
+    assert_eq!(s.playback, PlaybackState::Playing);
+
+    // A toggle follows whatever the media does now.
+    assert_eq!(
+        follow_media_command(&mut s, MediaCommand::TogglePlayPause, false),
+        None
+    );
+    assert_eq!(s.playback, PlaybackState::Paused);
+
+    // A pause that finds nothing playing leaves a stopped player stopped.
+    let mut stopped = WinampState::default();
+    follow_media_command(&mut stopped, MediaCommand::Pause, false);
+    assert_eq!(stopped.playback, PlaybackState::Stopped);
+
+    let mut s = playing();
+    s.elapsed_seconds = 30.0;
+    assert_eq!(
+        follow_media_command(&mut s, MediaCommand::Stop, false),
+        None
+    );
+    assert_eq!(s.playback, PlaybackState::Stopped);
+    assert_eq!(s.elapsed_seconds, 0.0);
+
+    let mut s = playing();
+    assert_eq!(
+        follow_media_command(&mut s, MediaCommand::Next, true),
+        Some(TrackDirection::Next)
+    );
+    assert_eq!(
+        follow_media_command(&mut s, MediaCommand::Previous, true),
+        Some(TrackDirection::Previous)
+    );
+    assert_eq!(s.playback, PlaybackState::Playing);
+}

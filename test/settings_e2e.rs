@@ -1705,6 +1705,14 @@ fn desktop_navigation_keeps_player_and_opens_one_shared_companion() {
         surfaces(shell);
         shell.surface(root).unwrap().pointer_released();
         surfaces(shell);
+        // A sheet slides in over frame time, so the frames step on until it rests.
+        for _ in 0..120 {
+            if !shell.has_active_animations() {
+                break;
+            }
+            shell.update_after_exact_interval(std::time::Duration::from_millis(16));
+        }
+        surfaces(shell);
     }
     let _app = TestApplication::new("desktop-navigation");
     let mut shell = AppShell::new(

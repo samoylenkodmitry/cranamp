@@ -6,16 +6,14 @@ pub(super) fn Notification(notice: Option<(u64, String)>, width: f32, height: f3
     let seen = cranpose_core::rememberMutableStateOf(|| notice.as_ref().map(|n| n.0));
     let visible = cranpose_core::rememberMutableStateOf(|| false);
     let key = notice.as_ref().map(|n| n.0);
-    cranpose_core::LaunchedEffectAsync(key, move |_| {
-        Box::pin(async move {
-            if seen.get_non_reactive() == key {
-                return;
-            }
-            seen.set(key);
-            visible.set(key.is_some());
-            cranpose_core::delay(Duration::from_secs(5)).await;
-            visible.set(false);
-        })
+    cranpose_core::LaunchedEffect(key, async move |_| {
+        if seen.get_non_reactive() == key {
+            return;
+        }
+        seen.set(key);
+        visible.set(key.is_some());
+        cranpose_core::delay(Duration::from_secs(5)).await;
+        visible.set(false);
     });
     let (transition, retained) = motion::surface(visible.get(), 14.);
     let Some((_, message)) = notice.filter(|_| retained) else {

@@ -1,12 +1,10 @@
 // Shared by every end-to-end test; each one uses the part it needs.
 #![allow(dead_code)]
 use cranpose_app_shell::AppShell;
-use cranpose_render_common::graph::ProjectiveTransform;
 use cranpose_render_common::graph_scene::Scene;
-use cranpose_render_common::hit_graph::collect_hits_from_graph;
 use cranpose_render_common::text_fonts::TextFonts;
-use cranpose_render_common::{RenderScene, Renderer};
-use cranpose_ui::{LayoutTree, Size};
+use cranpose_render_common::Renderer;
+use cranpose_ui::Size;
 pub struct HitGraphRenderer {
     scene: Scene,
     fonts: TextFonts,
@@ -35,43 +33,13 @@ impl Renderer for HitGraphRenderer {
     fn scene_mut(&mut self) -> &mut Self::Scene {
         &mut self.scene
     }
-    fn rebuild_scene(
-        &mut self,
-        layout_tree: &LayoutTree,
-        _viewport: Size,
-    ) -> Result<(), Self::Error> {
-        self.scene.clear();
-        let graph = cranpose_render_common::scene_builder::build_graph_from_layout_tree(
-            layout_tree.root(),
-            1.0,
-        );
-        collect_hits_from_graph(
-            &graph.root,
-            ProjectiveTransform::identity(),
-            &mut self.scene,
-            None,
-        );
-        self.scene.replace_graph(graph);
-        Ok(())
-    }
     fn rebuild_scene_from_applier(
         &mut self,
         applier: &mut cranpose_core::MemoryApplier,
         root: cranpose_core::NodeId,
         _viewport: Size,
     ) -> Result<(), Self::Error> {
-        self.scene.clear();
-        if let Some(graph) =
-            cranpose_render_common::scene_builder::build_graph_from_applier(applier, root, 1.0)
-        {
-            collect_hits_from_graph(
-                &graph.root,
-                ProjectiveTransform::identity(),
-                &mut self.scene,
-                None,
-            );
-            self.scene.replace_graph(graph);
-        }
+        self.scene.rebuild_from_applier(applier, root);
         Ok(())
     }
 }

@@ -46,11 +46,9 @@ pub(super) fn surface(visible: bool, distance: f32) -> (Modifier, bool) {
 pub(super) fn entrance(key: u64, distance: f32) -> Modifier {
     cranpose_core::key(key, || {
         let entered = cranpose_core::rememberMutableStateOf(|| false);
-        cranpose_core::LaunchedEffectAsync((), move |_| {
-            Box::pin(async move {
-                cranpose_core::delay(Duration::from_millis(16)).await;
-                entered.set(true);
-            })
+        cranpose_core::LaunchedEffect((), async move |_| {
+            cranpose_core::delay(Duration::from_millis(16)).await;
+            entered.set(true);
         });
         surface(entered.get(), distance).0
     })

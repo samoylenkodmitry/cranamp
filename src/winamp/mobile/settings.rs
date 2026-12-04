@@ -95,19 +95,19 @@ pub(super) fn SettingsScreen(
             })
             .collect::<Vec<_>>()
     });
-    cranpose_core::LaunchedEffectAsync(player.get().skin_path, move |_| {
-        Box::pin(async move {
-            if let Ok(loaded) = cranpose_core::withBlocking(load_previews).await {
-                previews.set(loaded);
-            }
-        })
+    cranpose_core::LaunchedEffect(player.get().skin_path, async move |_| {
+        if let Ok(loaded) = cranpose_core::withBlocking(load_previews).await {
+            previews.set(loaded);
+        }
     });
     cranpose_services::BackHandler(page.get() != Page::Main, move || page.set(Page::Main));
     cranpose_services::BackHandler(legal.get() != about::Page::Settings, move || {
         legal.set(legal.get().parent())
     });
     let scroll = cranpose_ui::rememberScrollState!(0.);
-    cranpose_core::LaunchedEffect((page.get(), legal.get()), move |_| scroll.scroll_to(0.));
+    cranpose_core::LaunchedEffect((page.get(), legal.get()), async move |_| {
+        scroll.scroll_to(0.)
+    });
     let colors = liquid_colors();
     BoxWithConstraints(Modifier::empty().fill_max_size(), move |scope| {
         let width = scope.max_width().0.min(720.);

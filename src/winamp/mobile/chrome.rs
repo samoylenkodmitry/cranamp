@@ -145,19 +145,17 @@ pub(super) fn Artwork(track: Track, size: f32) {
     use cranpose_coroflow::StateFlowCollect;
     let _revision = crate::library::revision().collectAsState().get();
     let pending = track.clone();
-    cranpose_core::LaunchedEffect(track.path.clone(), move |_| {
+    cranpose_core::LaunchedEffect(track.path.clone(), async move |_| {
         crate::library::prioritize(&pending)
     });
     let key = crate::library::record(&track).artwork;
     let picture = cranpose_core::rememberKeyed(key.clone(), |_| {
         cranpose_core::mutableStateOf(None::<ImageBitmap>)
     });
-    cranpose_core::LaunchedEffectAsync(key.clone(), move |_| {
-        Box::pin(async move {
-            if let Some(key) = key {
-                picture.set(crate::library::artwork(key).await);
-            }
-        })
+    cranpose_core::LaunchedEffect(key.clone(), async move |_| {
+        if let Some(key) = key {
+            picture.set(crate::library::artwork(key).await);
+        }
     });
     let artist = parsed_track_artist(&track.title).unwrap_or(&track.title);
     let hash = artist.bytes().fold(0u32, |hash, byte| {

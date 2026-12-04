@@ -249,7 +249,7 @@ pub fn run(path: Option<&str>, owned: bool) {
             let _ = CAPTURE.set(Mutex::new(robot));
         });
     launcher.run(move || {
-        cranpose_core::LaunchedEffect(owned, move |_| {
+        cranpose_core::LaunchedEffect(owned, async move |_| {
             if owned {
                 std::thread::spawn(|| {
                     let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
@@ -753,7 +753,7 @@ fn LivePlayer(shared: SharedDocument, revision: u64, scale: f32, playlist_height
     let skin_state = cranpose_core::rememberMutableStateOf(move || {
         super::skin::load_skin(&initial).map_err(|e| format!("{e:#}"))
     });
-    cranpose_core::LaunchedEffect(revision, move |_| {
+    cranpose_core::LaunchedEffect(revision, async move |_| {
         let d = shared.lock().unwrap();
         let bytes = d.preview_archive().unwrap();
         skin_state.set(super::skin::load_skin(&bytes).map_err(|e| format!("{e:#}")));

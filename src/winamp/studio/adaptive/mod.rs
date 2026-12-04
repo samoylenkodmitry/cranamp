@@ -184,16 +184,14 @@ pub(super) fn MountedSkinStudio(
     }
     let poll = shared.clone();
     let tick = ui.tick;
-    cranpose_core::LaunchedEffectAsync(shared.clone(), move |_| {
-        Box::pin(async move {
-            cranpose_core::interval(Duration::from_millis(16), move || {
-                let revision = poll.lock().unwrap().revision;
-                if tick.get_non_reactive() != revision {
-                    tick.set(revision);
-                }
-            })
-            .await;
+    cranpose_core::LaunchedEffect(shared.clone(), async move |_| {
+        cranpose_core::interval(Duration::from_millis(16), move || {
+            let revision = poll.lock().unwrap().revision;
+            if tick.get_non_reactive() != revision {
+                tick.set(revision);
+            }
         })
+        .await;
     });
     #[cfg(not(any(target_os = "ios", target_os = "android", target_arch = "wasm32")))]
     {
@@ -208,7 +206,7 @@ pub(super) fn MountedSkinStudio(
         (d.view.drawer.clone(), d.view.zoom, d.view.presentation)
     };
     let select = ui.clone();
-    cranpose_core::LaunchedEffect(drawer.clone(), move |_| {
+    cranpose_core::LaunchedEffect(drawer.clone(), async move |_| {
         let id = drawer_id(&drawer);
         if id == 9 {
             select.screen.set(Screen::Skin);
@@ -222,21 +220,21 @@ pub(super) fn MountedSkinStudio(
         }
     });
     let viewport = ui.viewport;
-    cranpose_core::LaunchedEffect(requested_zoom, move |_| {
+    cranpose_core::LaunchedEffect(requested_zoom, async move |_| {
         viewport.update(|v| {
             v.scale = requested_zoom as f32;
             v.constrain();
         })
     });
     let screen = ui.screen;
-    cranpose_core::LaunchedEffect(presentation, move |_| {
+    cranpose_core::LaunchedEffect(presentation, async move |_| {
         if presentation {
             screen.set(Screen::Preview);
         }
     });
     let review = ui.review.get();
     let review_ui = ui.clone();
-    cranpose_core::LaunchedEffect(review, move |_| {
+    cranpose_core::LaunchedEffect(review, async move |_| {
         if review {
             review_ui.review.set(false);
             review_ui.show(Screen::States);

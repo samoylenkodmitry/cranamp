@@ -15,21 +15,17 @@ pub(super) fn MetadataEffect(state: MutableState<WinampState>) {
         .and_then(|index| snapshot.playlist.get(index));
     let item = track.and_then(audio::media_item);
     let artwork = track.and_then(|track| crate::library::record(track).artwork);
-    cranpose_core::LaunchedEffectAsync((item.clone(), artwork.clone(), ready), move |_| {
-        Box::pin(async move {
-            let Some(mut item) = item.filter(|_| ready) else {
-                return;
-            };
-            if let Some(key) = artwork {
-                item.metadata.artwork = crate::library::encoded_artwork(key).await;
-            }
-            // A cover may finish loading after the user has selected another
-            // track. Never attach that cover to the new media session.
-            if cranpose_services::current_media_item()
-                .is_some_and(|current| current.uri == item.uri)
-            {
-                cranpose_services::set_media_metadata(item.metadata);
-            }
-        })
+    cranpose_core::LaunchedEffect((item.clone(), artwork.clone(), ready), async move |_| {
+        let Some(mut item) = item.filter(|_| ready) else {
+            return;
+        };
+        if let Some(key) = artwork {
+            item.metadata.artwork = crate::library::encoded_artwork(key).await;
+        }
+        // A cover may finish loading after the user has selected another
+        // track. Never attach that cover to the new media session.
+        if cranpose_services::current_media_item().is_some_and(|current| current.uri == item.uri) {
+            cranpose_services::set_media_metadata(item.metadata);
+        }
     });
 }

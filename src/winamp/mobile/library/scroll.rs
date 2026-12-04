@@ -207,8 +207,7 @@ pub(super) fn SheetColumn(content: impl FnMut() + 'static) {
             let child = scope.measure(children[0], constraints);
             let width = child.width();
             let height = child.height();
-            child.place(0., 0.);
-            let mut placements = vec![Placement::new(child.node_id(), 0., 0., 0)];
+            let mut placements = vec![Placement::new(child.node_id(), 0., 0., 0.)];
             if scroll.max_value() > 0. && height > 4. {
                 let rail_constraints = Constraints::tight(HIT_WIDTH, height - 4.);
                 let bars = scope.subcompose(SlotId::new(1), rail_constraints, move || {
@@ -222,8 +221,7 @@ pub(super) fn SheetColumn(content: impl FnMut() + 'static) {
                     );
                 });
                 let bar = scope.measure(bars[0], rail_constraints);
-                bar.place(width - HIT_WIDTH, 2.);
-                placements.push(Placement::new(bar.node_id(), width - HIT_WIDTH, 2., 1));
+                placements.push(Placement::new(bar.node_id(), width - HIT_WIDTH, 2., 1.));
             }
             scope.layout(width, height, placements)
         },

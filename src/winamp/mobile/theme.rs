@@ -94,37 +94,33 @@ pub(super) fn rememberTheme() -> Ui {
         attempted: cranpose_core::mutableStateOf(0),
     })
     .with(|ui| *ui);
-    cranpose_core::LaunchedEffectAsync((), move |_| {
+    cranpose_core::LaunchedEffect((), async move |_| {
         let store = cranpose_services::preferences();
-        Box::pin(async move {
-            let stored = cranpose_core::withBlocking(move || store.get(KEY)).await;
-            if ui.revision.get_non_reactive() == 0 {
-                ui.mode.set(Mode::parse(stored.ok().flatten().as_deref()));
-            }
-            ui.loaded.set(true);
-        })
+        let stored = cranpose_core::withBlocking(move || store.get(KEY)).await;
+        if ui.revision.get_non_reactive() == 0 {
+            ui.mode.set(Mode::parse(stored.ok().flatten().as_deref()));
+        }
+        ui.loaded.set(true);
     });
     let pending = ui.loaded.get() && ui.revision.get() != ui.attempted.get();
-    cranpose_core::LaunchedEffectAsync(pending, move |_| {
+    cranpose_core::LaunchedEffect(pending, async move |_| {
         let store = cranpose_services::preferences();
-        Box::pin(async move {
-            if !pending {
-                return;
-            }
-            while ui.revision.get_non_reactive() != ui.attempted.get_non_reactive() {
-                let revision = ui.revision.get_non_reactive();
-                let mode = ui.mode.get_non_reactive();
-                let store = store.clone();
-                let result = cranpose_core::withBlocking(move || store.set(KEY, mode.key()))
-                    .await
-                    .map_err(|error| error.to_string())
-                    .and_then(|result| result.map_err(|error| error.to_string()));
-                ui.error.set(result.err().map_or_else(String::new, |error| {
-                    format!("Could not save your theme: {error}")
-                }));
-                ui.attempted.set(revision);
-            }
-        })
+        if !pending {
+            return;
+        }
+        while ui.revision.get_non_reactive() != ui.attempted.get_non_reactive() {
+            let revision = ui.revision.get_non_reactive();
+            let mode = ui.mode.get_non_reactive();
+            let store = store.clone();
+            let result = cranpose_core::withBlocking(move || store.set(KEY, mode.key()))
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|result| result.map_err(|error| error.to_string()));
+            ui.error.set(result.err().map_or_else(String::new, |error| {
+                format!("Could not save your theme: {error}")
+            }));
+            ui.attempted.set(revision);
+        }
     });
     ui
 }
