@@ -16,12 +16,10 @@ fn AndroidReviewRoot() {
         return;
     }
     let stage = cranpose_core::rememberMutableStateOf(|| 0u8);
-    cranpose_core::LaunchedEffectAsync((), move |_| {
-        Box::pin(async move {
-            progress("player");
-            cranpose_core::delay(Duration::from_secs(1)).await;
-            stage.set(1);
-        })
+    cranpose_core::LaunchedEffect((), async move |_| {
+        progress("player");
+        cranpose_core::delay(Duration::from_secs(1)).await;
+        stage.set(1);
     });
     match stage.get() {
         0 => crate::winamp::WinampStackedApp(),
@@ -39,13 +37,10 @@ fn AndroidReviewRoot() {
                     stage.set(2);
                 },
             );
-            cranpose_core::LaunchedEffectAsync((), move |_| {
-                let picker = picker.clone();
-                Box::pin(async move {
-                    cranpose_core::delay(Duration::from_millis(500)).await;
-                    progress("picker-open");
-                    picker.launch(studio_open_options());
-                })
+            cranpose_core::LaunchedEffect((), async move |_| {
+                cranpose_core::delay(Duration::from_millis(500)).await;
+                progress("picker-open");
+                picker.launch(studio_open_options());
             });
         }
         _ => {

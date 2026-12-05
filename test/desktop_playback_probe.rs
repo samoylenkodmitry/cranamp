@@ -24,7 +24,7 @@ fn main() {
 
 #[composable]
 fn Probe(path: String, folder: bool, webdav: bool, url: bool) {
-    cranpose::LaunchedEffect((), move |_| {
+    cranpose::LaunchedEffect((), async move |_| {
         cranpose_core::spawn_ui_task(async move {
             let started = std::time::Instant::now();
             let track = if folder {

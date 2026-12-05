@@ -379,21 +379,19 @@ fn ReviewCases(width: f32, height: f32, start: usize, automatic: bool) {
     let count = cases.with(Vec::len);
     let at = index.get().min(count - 1);
     let case = cases.with(|cases| cases[at].clone());
-    cranpose_core::LaunchedEffectAsync((at, automatic), move |_| {
-        Box::pin(async move {
-            if automatic {
-                cranpose_core::delay(Duration::from_millis(350)).await;
-                #[cfg(target_os = "android")]
-                android::progress(&format!("case {}/{}", at + 1, count));
-                if at + 1 < count {
-                    index.set(at + 1);
-                }
-                #[cfg(target_os = "android")]
-                if at + 1 == count {
-                    android::progress("complete");
-                }
+    cranpose_core::LaunchedEffect((at, automatic), async move |_| {
+        if automatic {
+            cranpose_core::delay(Duration::from_millis(350)).await;
+            #[cfg(target_os = "android")]
+            android::progress(&format!("case {}/{}", at + 1, count));
+            if at + 1 < count {
+                index.set(at + 1);
             }
-        })
+            #[cfg(target_os = "android")]
+            if at + 1 == count {
+                android::progress("complete");
+            }
+        }
     });
     let ui = cranpose_core::rememberKeyed(at, |_| {
         let shared = case_document(&case);
@@ -403,7 +401,7 @@ fn ReviewCases(width: f32, height: f32, start: usize, automatic: bool) {
     {
         let document = ui.shared.clone();
         let running = case.name == "agent-running";
-        cranpose_core::LaunchedEffect(running, move |_| {
+        cranpose_core::LaunchedEffect(running, async move |_| {
             if running {
                 agent_server::start(document.clone()).expect("review server");
                 agent_server::test_connection(document.clone());
@@ -415,16 +413,14 @@ fn ReviewCases(width: f32, height: f32, start: usize, automatic: bool) {
         });
         let document = ui.shared.clone();
         let tick = ui.tick;
-        cranpose_core::LaunchedEffectAsync(at, move |_| {
-            Box::pin(async move {
-                cranpose_core::interval(Duration::from_millis(16), move || {
-                    let revision = document.lock().unwrap().revision;
-                    if tick.get_non_reactive() != revision {
-                        tick.set(revision);
-                    }
-                })
-                .await;
+        cranpose_core::LaunchedEffect(at, async move |_| {
+            cranpose_core::interval(Duration::from_millis(16), move || {
+                let revision = document.lock().unwrap().revision;
+                if tick.get_non_reactive() != revision {
+                    tick.set(revision);
+                }
             })
+            .await;
         });
     }
     let actions = Actions {
