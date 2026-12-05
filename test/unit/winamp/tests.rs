@@ -1701,3 +1701,33 @@ fn outside_commands_bring_the_player_in_line_with_the_media() {
     );
     assert_eq!(s.playback, PlaybackState::Playing);
 }
+
+#[test]
+fn the_queue_keeps_background_work_while_it_plays_and_renews_it_per_track() {
+    let at = |playback, index| WinampState {
+        current_index: index,
+        playback,
+        ..Default::default()
+    };
+    assert_eq!(
+        queue_background_key(&at(PlaybackState::Playing, Some(2))),
+        Some(2)
+    );
+    assert_ne!(
+        queue_background_key(&at(PlaybackState::Playing, Some(3))),
+        queue_background_key(&at(PlaybackState::Playing, Some(2))),
+        "the next track takes a new lease"
+    );
+    assert_eq!(
+        queue_background_key(&at(PlaybackState::Playing, None)),
+        Some(0)
+    );
+    assert_eq!(
+        queue_background_key(&at(PlaybackState::Paused, Some(2))),
+        None
+    );
+    assert_eq!(
+        queue_background_key(&at(PlaybackState::Stopped, Some(2))),
+        None
+    );
+}

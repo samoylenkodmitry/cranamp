@@ -1320,6 +1320,7 @@ fn WinampRuntimeEffects(
 ) {
     PlaybackProgressEffect(state);
     MediaCommandEffect(state);
+    QueueBackgroundEffect(state);
     WinampKeyboard(state);
     DocumentPickerEffect(state);
     CranposePickerEffect(state);
@@ -1874,6 +1875,22 @@ fn MediaCommandEffect(state: MutableState<WinampState>) {
             }
         },
     );
+}
+// Cranpose gives up its own background work when a track ends. Android and iOS then stop
+// running the app off screen. The next track starts from this effect's state, so the app holds
+// its own background work while its queue plays. Each track takes a new lease. iOS then begins
+// a new background task, which keeps the app running while the next track opens.
+#[composable]
+fn QueueBackgroundEffect(state: MutableState<WinampState>) {
+    let key = queue_background_key(&state.get());
+    cranpose_core::DisposableEffect(key, move |scope| {
+        let lease = key.map(|_| cranpose_services::acquire_background_work("Playing"));
+        scope.on_dispose(move || drop(lease))
+    });
+}
+// The track that the queue plays or opens, while the player is meant to play.
+fn queue_background_key(s: &WinampState) -> Option<usize> {
+    (s.playback == PlaybackState::Playing).then(|| s.current_index.unwrap_or(0))
 }
 
 // Brings the player state in line with a command that Cranpose has carried out. Returns the
