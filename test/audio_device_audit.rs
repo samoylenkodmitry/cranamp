@@ -10,7 +10,7 @@ fn main() {
 #[composable]
 fn screen() {
     let status = cranpose::rememberMutableStateOf(|| "Testing audio output…".to_string());
-    cranpose::LaunchedEffect((), move |_| {
+    cranpose::LaunchedEffect((), async move |_| {
         let started = cranpose_core::launchBlocking(run, move |result| {
             status.set(
                 match result.map_err(anyhow::Error::from).and_then(|ran| ran) {

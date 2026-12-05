@@ -1002,7 +1002,7 @@ fn rememberWinampSkin(state: MutableState<WinampState>) -> WinampSkinState {
         Some(skin) => Ok(skin),
         None => bundled_skin(),
     });
-    cranpose_core::LaunchedEffect((), move |_| {
+    cranpose_core::LaunchedEffect((), async move |_| {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = file_path {
             load_skin_file_background(
@@ -1319,6 +1319,8 @@ fn WinampRuntimeEffects(
     skin_state: WinampSkinState,
 ) {
     PlaybackProgressEffect(state);
+    MediaCommandEffect(state);
+    QueueBackgroundEffect(state);
     WinampKeyboard(state);
     DocumentPickerEffect(state);
     CranposePickerEffect(state);
@@ -1355,7 +1357,7 @@ fn DocumentPickerEffect(state: MutableState<WinampState>) {
             receive_playlist_export(state, result)
         });
     let pending = state.get().pending_document;
-    cranpose_core::LaunchedEffect(pending.clone(), move |_scope| match pending {
+    cranpose_core::LaunchedEffect(pending.clone(), async move |_scope| match pending {
         None => {}
         Some(PendingDocument::ImportPlaylist) => {
             import_playlist.launch(playlist_picker_options());
@@ -1431,7 +1433,7 @@ fn LibraryIndexEffect(state: MutableState<WinampState>) {
     let playlist = state.get().playlist;
     cranpose_core::LaunchedEffect(
         (Rc::as_ptr(&playlist) as usize, playlist.len()),
-        move |_| {
+        async move |_| {
             crate::library::enqueue_tracks(&playlist, scope.clone());
         },
     );
@@ -1563,22 +1565,25 @@ fn CranposePickerEffect(state: MutableState<WinampState>) {
         });
     let snapshot = state.get();
     let pending = snapshot.pending_pick;
-    cranpose_core::LaunchedEffect((pending, snapshot.folder_scan_revision), move |_scope| {
-        let Some(request) = pending else {
-            return;
-        };
-        let options = cranpose::FilePickerOptions::default().with_title(if request.folder {
-            "Open folder"
-        } else {
-            "Open audio files"
-        });
-        match (request.folder, request.append) {
-            (true, false) => folder_replace.launch(options),
-            (true, true) => folder_append.launch(options),
-            (false, false) => files_replace.launch(options),
-            (false, true) => files_append.launch(options),
-        }
-    });
+    cranpose_core::LaunchedEffect(
+        (pending, snapshot.folder_scan_revision),
+        async move |_scope| {
+            let Some(request) = pending else {
+                return;
+            };
+            let options = cranpose::FilePickerOptions::default().with_title(if request.folder {
+                "Open folder"
+            } else {
+                "Open audio files"
+            });
+            match (request.folder, request.append) {
+                (true, false) => folder_replace.launch(options),
+                (true, true) => folder_append.launch(options),
+                (false, false) => files_replace.launch(options),
+                (false, true) => files_append.launch(options),
+            }
+        },
+    );
 }
 fn receive_folder(
     state: MutableState<WinampState>,
@@ -1765,7 +1770,7 @@ fn SkinPickerEffect(state: MutableState<WinampState>, skin_state: WinampSkinStat
             receive_skin_pick(state, skin_state, result)
         });
     let pending = state.get().pending_skin_pick;
-    cranpose_core::LaunchedEffect(pending, move |_scope| {
+    cranpose_core::LaunchedEffect(pending, async move |_scope| {
         if !pending {
             return;
         }
@@ -1842,12 +1847,88 @@ fn PlaybackProgressEffect(state: MutableState<WinampState>) {
         _ => None,
     };
     let failure_key = failure.clone();
-    cranpose_core::LaunchedEffect((position, ended, failure_key), move |_scope| match failure
-        .as_deref()
-    {
-        Some(error) => sync_playback_failure(state, error),
-        None => sync_playback_progress(state, &position, ended),
+    cranpose_core::LaunchedEffect(
+        (position, ended, failure_key),
+        async move |_scope| match failure.as_deref() {
+            Some(error) => sync_playback_failure(state, error),
+            None => sync_playback_progress(state, &position, ended),
+        },
+    );
+}
+// Follows the buttons pressed outside the app: the lock screen, the notification, a headset,
+// and the pause that Android asks for when headphones go away. Cranpose has already played,
+// paused or stopped the media by then. Next and Previous need the playlist, which only the app
+// has.
+#[composable]
+fn MediaCommandEffect(state: MutableState<WinampState>) {
+    cranpose_core::CollectEvents(
+        cranpose_services::rememberMediaCommands(),
+        (),
+        move |command| {
+            let media_playing = cranpose_services::playback_state().is_playing();
+            let mut direction = None;
+            state.update(|s| direction = follow_media_command(s, command, media_playing));
+            match direction {
+                Some(TrackDirection::Next) => next_track(state),
+                Some(TrackDirection::Previous) => previous_track(state),
+                None => {}
+            }
+        },
+    );
+}
+// Cranpose gives up its own background work when a track ends. Android and iOS then stop
+// running the app off screen. The next track starts from this effect's state, so the app holds
+// its own background work while its queue plays. Each track takes a new lease. iOS then begins
+// a new background task, which keeps the app running while the next track opens.
+#[composable]
+fn QueueBackgroundEffect(state: MutableState<WinampState>) {
+    let key = queue_background_key(&state.get());
+    cranpose_core::DisposableEffect(key, move |scope| {
+        let lease = key.map(|_| cranpose_services::acquire_background_work("Playing"));
+        scope.on_dispose(move || drop(lease))
     });
+}
+// The track that the queue plays or opens, while the player is meant to play.
+fn queue_background_key(s: &WinampState) -> Option<usize> {
+    (s.playback == PlaybackState::Playing).then(|| s.current_index.unwrap_or(0))
+}
+
+// Brings the player state in line with a command that Cranpose has carried out. Returns the
+// track to move to for Next and Previous.
+fn follow_media_command(
+    s: &mut WinampState,
+    command: cranpose_services::MediaCommand,
+    media_playing: bool,
+) -> Option<TrackDirection> {
+    use cranpose_services::MediaCommand;
+    match command {
+        MediaCommand::Play | MediaCommand::Pause | MediaCommand::TogglePlayPause => {
+            let playback = if media_playing {
+                PlaybackState::Playing
+            } else if s.playback == PlaybackState::Playing {
+                PlaybackState::Paused
+            } else {
+                s.playback
+            };
+            if playback != s.playback {
+                s.playback = playback;
+                let label = if media_playing { "Playing" } else { "Paused" };
+                s.status = current_track_status(s, label);
+            }
+            None
+        }
+        MediaCommand::Stop => {
+            s.playback = PlaybackState::Stopped;
+            s.position = 0.0;
+            s.elapsed_seconds = 0.0;
+            s.title_marquee_phase = 0.0;
+            s.status = "Stopped".to_string();
+            None
+        }
+        MediaCommand::Next => Some(TrackDirection::Next),
+        MediaCommand::Previous => Some(TrackDirection::Previous),
+        MediaCommand::SeekTo(_) => None,
+    }
 }
 #[composable]
 fn PlayerStatePersistence(state: MutableState<WinampState>) {
@@ -1988,7 +2069,7 @@ fn SyncEffect(state: MutableState<WinampState>) {
             receive_sync_folder(state, result)
         });
     let pending_folder_pick = state.get().pending_sync_folder_pick;
-    cranpose_core::LaunchedEffect(pending_folder_pick, move |_scope| {
+    cranpose_core::LaunchedEffect(pending_folder_pick, async move |_scope| {
         if pending_folder_pick {
             folder.launch(cranpose::FilePickerOptions::default().with_title("Choose sync folder"));
         }
@@ -4776,7 +4857,7 @@ fn SettingsPanel(
     let link_error = cranpose_core::rememberMutableStateOf(String::new);
     let scroll = cranpose_ui::rememberScrollState!(0.0);
     let reset_scroll = scroll;
-    cranpose_core::LaunchedEffect(page.get(), move |_| reset_scroll.scroll_to(0.0));
+    cranpose_core::LaunchedEffect(page.get(), async move |_| reset_scroll.scroll_to(0.0));
     Box(
         Modifier::empty()
             .fill_max_size()
@@ -6550,27 +6631,25 @@ fn ClassicVisualizer(
     let playing = snapshot.playback == PlaybackState::Playing;
     let mode = snapshot.vis_mode;
     let frame = cranpose_core::rememberMutableStateOf(Vec::<(usize, usize, usize, u8)>::new);
-    cranpose_core::LaunchedEffectAsync((playing, mode), move |_scope| {
-        Box::pin(async move {
-            if !playing || mode == vis::VisMode::Off {
-                return;
-            }
-            let analyzer = RefCell::new(vis::Analyzer::default());
-            cranpose_core::interval(Duration::from_millis(VISUALIZER_REFRESH_MS), move || {
-                frame.set(match mode {
-                    vis::VisMode::Analyzer => {
-                        let mut analyzer = analyzer.borrow_mut();
-                        analyzer.advance(&audio::visualizer_bands(), VIS_FRAMES_PER_REFRESH);
-                        analyzer.runs_in(field)
-                    }
-                    vis::VisMode::Oscilloscope => {
-                        vis::oscilloscope_runs(&audio::visualizer_wave(), field)
-                    }
-                    vis::VisMode::Off => Vec::new(),
-                });
-            })
-            .await;
+    cranpose_core::LaunchedEffect((playing, mode), async move |_scope| {
+        if !playing || mode == vis::VisMode::Off {
+            return;
+        }
+        let analyzer = RefCell::new(vis::Analyzer::default());
+        cranpose_core::interval(Duration::from_millis(VISUALIZER_REFRESH_MS), move || {
+            frame.set(match mode {
+                vis::VisMode::Analyzer => {
+                    let mut analyzer = analyzer.borrow_mut();
+                    analyzer.advance(&audio::visualizer_bands(), VIS_FRAMES_PER_REFRESH);
+                    analyzer.runs_in(field)
+                }
+                vis::VisMode::Oscilloscope => {
+                    vis::oscilloscope_runs(&audio::visualizer_wave(), field)
+                }
+                vis::VisMode::Off => Vec::new(),
+            });
         })
+        .await;
     });
     let area = Modifier::empty()
         .size_points(
@@ -8320,9 +8399,51 @@ fn open_network_folder_prompt(state: MutableState<WinampState>) {
     });
 }
 
+/// Taildrive's WebDAV address on every device that runs Tailscale.
+const TAILDRIVE: &str = "http://100.100.100.100:8080/";
+const TAILDRIVE_HOST: &str = "100.100.100.100";
+const TAILDRIVE_PORT: &str = "8080";
+
+/// Completes a typed network folder address. An address without a scheme
+/// gets `http://`. The Taildrive host without a port gets Taildrive's port.
+/// An address without a path gets the root path.
+fn network_folder_address(input: &str) -> String {
+    let input = input.trim();
+    let (scheme, rest) = match input.split_once("://") {
+        Some((scheme, rest)) => (scheme.to_ascii_lowercase(), rest),
+        None => ("http".to_owned(), input),
+    };
+    let (authority, path) = match rest.find(['/', '?', '#']) {
+        Some(at) => rest.split_at(at),
+        None => (rest, "/"),
+    };
+    if scheme == "http" && authority == TAILDRIVE_HOST {
+        format!("{scheme}://{TAILDRIVE_HOST}:{TAILDRIVE_PORT}{path}")
+    } else {
+        format!("{scheme}://{authority}{path}")
+    }
+}
+
+/// Whether `address` names Taildrive above a shared folder. Taildrive paths
+/// are `/<tailnet>/<machine>/<share>/`. A scan above a share would read every
+/// share of every machine.
+fn above_taildrive_share(address: &str) -> bool {
+    address.strip_prefix(TAILDRIVE).is_some_and(|path| {
+        path.split('/')
+            .filter(|segment| !segment.is_empty())
+            .count()
+            < 3
+    })
+}
+
 fn open_network_folder(state: MutableState<WinampState>, address: String) {
+    let address = network_folder_address(&address);
+    if above_taildrive_share(&address) {
+        state.update(|s| s.status = "Choose A Taildrive Shared Folder".to_string());
+        return;
+    }
     let folder = match cranpose_services::WebDavFolder::new(
-        address.trim(),
+        &address,
         cranpose_services::default_http_client(),
     ) {
         Ok(folder) => folder.handle(),

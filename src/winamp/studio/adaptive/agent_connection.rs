@@ -8,13 +8,11 @@ pub(super) fn Panel(ui: Ui, area: Area) {
     let copied = cranpose_core::rememberMutableStateOf(|| 0u8);
     let fallback = cranpose_core::rememberMutableStateOf(|| false);
     let copy_id = copied.get();
-    cranpose_core::LaunchedEffectAsync(copy_id, move |_| {
-        Box::pin(async move {
-            if copy_id != 0 {
-                cranpose_core::delay(Duration::from_millis(1800)).await;
-                copied.set(0);
-            }
-        })
+    cranpose_core::LaunchedEffect(copy_id, async move |_| {
+        if copy_id != 0 {
+            cranpose_core::delay(Duration::from_millis(1800)).await;
+            copied.set(0);
+        }
     });
     let expanded = fallback.get();
     let width = area.w - 32.;

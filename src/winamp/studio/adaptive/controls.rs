@@ -478,12 +478,10 @@ pub(super) fn HintOverlay(hints: Hints, width: f32, height: f32) {
     let hint = hints.get();
     let visible = cranpose_core::rememberMutableStateOf(|| false);
     let key = hint.as_ref().map(|h| h.label.clone());
-    cranpose_core::LaunchedEffectAsync(key, move |_| {
-        Box::pin(async move {
-            visible.set(false);
-            cranpose_core::delay(Duration::from_millis(450)).await;
-            visible.set(true);
-        })
+    cranpose_core::LaunchedEffect(key, async move |_| {
+        visible.set(false);
+        cranpose_core::delay(Duration::from_millis(450)).await;
+        visible.set(true);
     });
     if let Some(hint) = hint {
         let (transition, retained) = super::motion::surface(visible.get(), 4.);

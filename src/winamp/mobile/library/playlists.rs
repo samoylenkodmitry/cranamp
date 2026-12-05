@@ -110,32 +110,30 @@ pub(super) fn Effects(player: MutableState<WinampState>, ui: Ui) {
             Err(error) => ui.message.set(error.to_string()),
         },
     );
-    cranpose_core::LaunchedEffect(ui.import_requested.get(), move |_| {
+    cranpose_core::LaunchedEffect(ui.import_requested.get(), async move |_| {
         if ui.import_requested.get_non_reactive() {
             ui.import_requested.set(false);
             importer.launch(playlist_picker_options());
         }
     });
-    cranpose_core::LaunchedEffectAsync(ui.load_attempt.get(), move |_| {
+    cranpose_core::LaunchedEffect(ui.load_attempt.get(), async move |_| {
         let store = cranpose_services::preferences();
-        Box::pin(async move {
-            let result = cranpose_core::withBlocking(move || model::load(store.as_ref()))
-                .await
-                .map_err(|error| error.to_string())
-                .and_then(|result| result);
-            match result {
-                Ok(data) => {
-                    ui.data.set(Rc::new(data));
-                    ui.error.set(String::new());
-                    ui.loaded.set(true);
-                }
-                Err(error) => ui.error.set(error),
+        let result = cranpose_core::withBlocking(move || model::load(store.as_ref()))
+            .await
+            .map_err(|error| error.to_string())
+            .and_then(|result| result);
+        match result {
+            Ok(data) => {
+                ui.data.set(Rc::new(data));
+                ui.error.set(String::new());
+                ui.loaded.set(true);
             }
-        })
+            Err(error) => ui.error.set(error),
+        }
     });
     let tracks = player.get().playlist;
     let observed = tracks.clone();
-    cranpose_core::LaunchedEffect((ui.loaded.get(), tracks), move |_| {
+    cranpose_core::LaunchedEffect((ui.loaded.get(), tracks), async move |_| {
         if !ui.loaded.get_non_reactive() {
             return;
         }
@@ -147,29 +145,26 @@ pub(super) fn Effects(player: MutableState<WinampState>, ui: Ui) {
     });
     let pending = ui.loaded.get() && ui.revision.get() != ui.attempted.get();
     // One writer drains changes in order. New edits cannot race an older disk write.
-    cranpose_core::LaunchedEffectAsync(pending, move |_| {
+    cranpose_core::LaunchedEffect(pending, async move |_| {
         let store = cranpose_services::preferences();
-        Box::pin(async move {
-            if !pending {
-                return;
-            }
-            while ui.loaded.get_non_reactive()
-                && ui.revision.get_non_reactive() != ui.attempted.get_non_reactive()
-            {
-                let revision = ui.revision.get_non_reactive();
-                let data = ui.data.get_non_reactive().as_ref().clone();
-                let store = store.clone();
-                let result =
-                    cranpose_core::withBlocking(move || model::save(store.as_ref(), &data))
-                        .await
-                        .map_err(|error| error.to_string())
-                        .and_then(|result| result);
-                ui.error.set(result.err().map_or_else(String::new, |error| {
-                    format!("Could not save playlists: {error}")
-                }));
-                ui.attempted.set(revision);
-            }
-        })
+        if !pending {
+            return;
+        }
+        while ui.loaded.get_non_reactive()
+            && ui.revision.get_non_reactive() != ui.attempted.get_non_reactive()
+        {
+            let revision = ui.revision.get_non_reactive();
+            let data = ui.data.get_non_reactive().as_ref().clone();
+            let store = store.clone();
+            let result = cranpose_core::withBlocking(move || model::save(store.as_ref(), &data))
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|result| result);
+            ui.error.set(result.err().map_or_else(String::new, |error| {
+                format!("Could not save playlists: {error}")
+            }));
+            ui.attempted.set(revision);
+        }
     });
 }
 
@@ -232,7 +227,7 @@ pub(super) fn Screen(player: MutableState<WinampState>, ui: LibraryUi) {
         );
     });
     let query = ui.query.text();
-    cranpose_core::LaunchedEffect(query.clone(), move |_| {
+    cranpose_core::LaunchedEffect(query.clone(), async move |_| {
         ui.list.scroll_to_item(0, 0.);
     });
     BoxWithConstraints(

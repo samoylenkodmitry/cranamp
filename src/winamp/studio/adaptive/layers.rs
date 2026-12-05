@@ -85,7 +85,7 @@ pub(super) fn Panel(ui: Ui, area: Area) {
             let id = active.clone().unwrap();
             let name = layer["name"].as_str().unwrap_or("Paint layer").to_owned();
             let field = cranpose_core::remember(|| TextFieldState::new(name.clone())).with(|f| *f);
-            cranpose_core::LaunchedEffect((id.clone(), name.clone()), move |_| {
+            cranpose_core::LaunchedEffect((id.clone(), name.clone()), async move |_| {
                 field.set_text(name);
             });
             Label("Name".into(), 12., 4., area.w - 24., 11., studio_dim());

@@ -202,3 +202,43 @@ fn only_subfolders_are_listed_by_name_without_regard_to_case() {
         ]
     );
 }
+
+#[test]
+fn typed_network_addresses_get_a_scheme_and_the_taildrive_port() {
+    assert_eq!(network_folder_address("100.100.100.100"), TAILDRIVE);
+    assert_eq!(network_folder_address(" 100.100.100.100/ "), TAILDRIVE);
+    assert_eq!(
+        network_folder_address("100.100.100.100/tailnet/server/music"),
+        "http://100.100.100.100:8080/tailnet/server/music"
+    );
+    assert_eq!(
+        network_folder_address("http://100.100.100.100:8080/tailnet/"),
+        "http://100.100.100.100:8080/tailnet/"
+    );
+    assert_eq!(
+        network_folder_address("nas.local:5005"),
+        "http://nas.local:5005/"
+    );
+    assert_eq!(
+        network_folder_address("HTTPS://dav.example/music/"),
+        "https://dav.example/music/"
+    );
+}
+
+#[test]
+fn taildrive_is_browsed_until_a_shared_folder_is_reached() {
+    assert!(above_taildrive_share(TAILDRIVE));
+    assert!(above_taildrive_share(
+        "http://100.100.100.100:8080/tailnet/"
+    ));
+    assert!(above_taildrive_share(
+        "http://100.100.100.100:8080/tailnet/server/"
+    ));
+    assert!(!above_taildrive_share(
+        "http://100.100.100.100:8080/tailnet/server/huge/"
+    ));
+    assert!(!above_taildrive_share(
+        "http://100.100.100.100:8080/tailnet/server/huge/music/"
+    ));
+    assert!(!above_taildrive_share("http://nas.local/"));
+}

@@ -80,9 +80,8 @@ pub(super) fn rememberLibraryUi() -> LibraryUi {
     .with(|ui| *ui)
 }
 
-// Taildrive's WebDAV address on every device that runs Tailscale. The
-// system folder picker cannot choose folders in Tailscale's Files location.
-const TAILDRIVE: &str = "http://100.100.100.100:8080/";
+// The system folder picker cannot choose folders in Tailscale's Files
+// location, so the Browse sheet lists Taildrive itself.
 const BROWSE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// A WebDAV folder that the Browse sheet lists or opens.
@@ -163,6 +162,7 @@ pub(super) fn subfolders(entries: Vec<cranpose_services::ContentEntry>) -> Vec<N
 }
 
 fn browse_from(ui: LibraryUi, address: String) {
+    let address = network_folder_address(&address);
     let name = if address == TAILDRIVE {
         "Taildrive".to_owned()
     } else {
@@ -406,7 +406,7 @@ pub(super) fn LibraryScreen(player: MutableState<WinampState>, ui: LibraryUi) {
     let current_cache = cache.clone();
     cranpose_core::LaunchedEffect(
         (current_view.clone(), _revision, query.clone()),
-        move |_| {
+        async move |_| {
             let LibraryView::Album(key) = &current_view else {
                 return;
             };
@@ -438,7 +438,7 @@ pub(super) fn LibraryScreen(player: MutableState<WinampState>, ui: LibraryUi) {
         },
     );
     let changed_query = query.clone();
-    cranpose_core::LaunchedEffect(query.clone(), move |_| {
+    cranpose_core::LaunchedEffect(query.clone(), async move |_| {
         if ui.last_query.get_non_reactive() != changed_query {
             ui.last_query.set(changed_query);
             ui.list.scroll_to_item(0, 0.0);
@@ -1423,6 +1423,11 @@ fn SheetContents(player: MutableState<WinampState>, ui: LibraryUi) {
                     return;
                 }
                 ui.notice.set(String::new());
+                if folder && above_taildrive_share(&network_folder_address(&address)) {
+                    ui.sheet.set(Sheet::Browse);
+                    browse_from(ui, address);
+                    return;
+                }
                 ui.sheet.set(Sheet::None);
                 if folder {
                     open_network_folder(player, address);
@@ -1439,7 +1444,12 @@ fn SheetContents(player: MutableState<WinampState>, ui: LibraryUi) {
                 Modifier::empty().fill_max_width(),
                 settings_text_style(15.0, colors.secondary_label),
             );
-            if let Some(current) = browse.trail.last().cloned() {
+            if let Some(current) = browse
+                .trail
+                .last()
+                .filter(|folder| !above_taildrive_share(&folder.address))
+                .cloned()
+            {
                 SheetAction("Use this folder", move || {
                     ui.notice.set(String::new());
                     ui.sheet.set(Sheet::None);
