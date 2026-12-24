@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]
   .replace(/import init, \{[^}]*\} from .*?;/, '');
 
-async function host({ supported = true, startFails = null, serviceWorker = null } = {}) {
+async function host({ supported = true, startFails = null, serviceWorker = null, answer = null } = {}) {
   const events = () => ({
     handlers: new Map(),
     addEventListener(name, handler) {
@@ -44,6 +44,7 @@ async function host({ supported = true, startFails = null, serviceWorker = null 
   } };
   const asked = [];
   const floating = [];
+  const started = [];
   const win = { ...events(), setInterval() {}, setTimeout() {}, Audio: function() {},
     location: { reload() {} } };
   if (supported) {
@@ -52,13 +53,16 @@ async function host({ supported = true, startFails = null, serviceWorker = null 
   await runInNewContext(`(async () => {${script}})()`, {
     window: win, document: doc, console: { ...console, error() {}, warn() {} }, Event,
     navigator: serviceWorker ? { gpu: {}, serviceWorker } : { gpu: {} },
-    fetch: async () => ({ ok: true, headers: { get: () => null }, body: null }),
-    init: async () => { if (startFails) throw new Error(startFails); },
+    fetch: async () => answer || { ok: true, headers: { get: () => null }, body: null },
+    init: async ({ module_or_path }) => {
+      if (startFails) throw new Error(startFails);
+      started.push(await module_or_path);
+    },
     run_app: async () => {},
     set_floating: value => floating.push(value),
     floating_size: () => [275, 232],
   });
-  return { win, doc, boot, canvas, main, button, pip, pipBody, asked, floating };
+  return { win, doc, boot, canvas, main, button, pip, pipBody, asked, floating, started };
 }
 
 test('startup, first pointer, touch and key leave Cranamp embedded', async () => {
@@ -104,4 +108,15 @@ test('a running player registers the service worker that keeps it offline', asyn
   const h = await host({ serviceWorker });
   assert.equal(h.doc.body.dataset.phase, 'running');
   assert.equal(JSON.stringify(registered), JSON.stringify(['./sw.js']));
+});
+
+test('the browser compiles its own response, whose code it keeps, while the page counts a copy', async () => {
+  const bytes = new Uint8Array(3 << 20);
+  const answer = new Response(bytes, { headers: { 'Content-Length': String(bytes.length) } });
+  const h = await host({ answer });
+  assert.equal(h.started[0], answer);
+  assert.equal((await answer.arrayBuffer()).byteLength, bytes.length);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.doc.body.dataset.progress, 'known');
+  assert.equal(h.boot.fill.style.width, 'calc(100.0% - 2px)');
 });
