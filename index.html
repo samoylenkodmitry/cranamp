@@ -416,10 +416,27 @@
       }
     }
 
-    /// Streams the player's WebAssembly through a counter, so the page can say
-    /// how far the download is while the browser still compiles as it
-    /// arrives. A compressed response reports the compressed length, which
-    /// the decoded bytes overrun, so its total is treated as unknown.
+    /// Counts the player's WebAssembly as it arrives, so the page can say how
+    /// far the download is. A compressed response reports the compressed
+    /// length, which the decoded bytes overrun, so its total is treated as
+    /// unknown.
+    async function countDownload(body, total) {
+      const reader = body.getReader();
+      let loaded = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          bootStatus.textContent = "Starting the player…";
+          return;
+        }
+        loaded += value.byteLength;
+        showProgress(loaded, total);
+      }
+    }
+
+    /// The browser gets its own response and the counter a copy of it: Chrome
+    /// keeps the compiled code of a module for the next visit only where the
+    /// response that it compiles came from its own fetch.
     async function fetchWithProgress(url) {
       const response = await fetch(url);
       if (!response.ok) {
@@ -429,28 +446,11 @@
       const declared = Number(response.headers.get("Content-Length")) || 0;
       const total = encoding && encoding !== "identity" ? 0 : declared;
       showProgress(0, total);
-      if (!response.body) {
-        return response;
+      if (response.body) {
+        // A download that breaks off fails the start, which says so.
+        countDownload(response.clone().body, total).catch(() => {});
       }
-      const reader = response.body.getReader();
-      let loaded = 0;
-      const counted = new ReadableStream({
-        async pull(controller) {
-          const { done, value } = await reader.read();
-          if (done) {
-            bootStatus.textContent = "Starting the player…";
-            controller.close();
-            return;
-          }
-          loaded += value.byteLength;
-          showProgress(loaded, total);
-          controller.enqueue(value);
-        },
-        cancel(reason) {
-          return reader.cancel(reason);
-        },
-      });
-      return new Response(counted, { headers: { "Content-Type": "application/wasm" } });
+      return response;
     }
 
     function failBoot(error) {
