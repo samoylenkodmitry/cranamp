@@ -555,7 +555,7 @@ fn buttons(shell: &mut AppShell<HitGraphRenderer>) -> Vec<String> {
             return;
         }
         // Ignore full-panel input barriers; collect the actual compact click targets.
-        if !node.actions.is_empty() && node.bounds.height <= 80. {
+        if node.clickable && node.bounds.height <= 80. {
             if let Some(label) = &node.description {
                 out.push(label.clone());
             }
