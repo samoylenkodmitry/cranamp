@@ -347,6 +347,7 @@ pub(super) fn EditorCanvas(
                 None,
                 Modifier::empty()
                     .absolute_offset(origin[0], origin[1])
+                    .wrap_content_size(Alignment::TOP_START, true)
                     .required_size(cranpose_ui::Size::new(
                         size[0] * view.scale,
                         size[1] * view.scale,

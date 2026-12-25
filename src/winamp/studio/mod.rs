@@ -960,10 +960,12 @@ fn StudyChooser(
                             cranpose_ui::ImageSampling::Nearest,
                         ),
                         None,
-                        Modifier::empty().required_size(cranpose_ui::Size::new(
-                            (w * scale) as f32,
-                            (h * scale) as f32,
-                        )),
+                        Modifier::empty()
+                            .wrap_content_size(Alignment::TOP_START, true)
+                            .required_size(cranpose_ui::Size::new(
+                                (w * scale) as f32,
+                                (h * scale) as f32,
+                            )),
                         Alignment::TOP_START,
                         cranpose_ui::ContentScale::FillBounds,
                         1.,

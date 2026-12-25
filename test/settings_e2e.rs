@@ -598,7 +598,7 @@ fn mobile_control_bounds(shell: &mut AppShell<HitGraphRenderer>, label: &str) ->
         }
         if node.description.as_deref() == Some(label)
             && node.enabled
-            && !node.actions.is_empty()
+            && node.clickable
             && (!matches!(label, "Player" | "Library" | "Skin Studio" | "Settings")
                 || node.widget_role == Some(cranpose_foundation::SemanticsWidgetRole::Tab))
         {
@@ -622,7 +622,7 @@ fn click_mobile(shell: &mut AppShell<HitGraphRenderer>, label: &str) {
         bounds: cranpose_ui::Rect,
     ) -> Option<cranpose_foundation::SemanticsCustomAction> {
         if node.bounds == bounds {
-            if let Some(action) = &node.on_click {
+            if let Some(action) = &node.details().on_click {
                 return Some(action.clone());
             }
         }
@@ -1662,7 +1662,7 @@ fn desktop_navigation_keeps_player_and_opens_one_shared_companion() {
             label: &str,
         ) -> Option<cranpose_foundation::SemanticsCustomAction> {
             if !node.hidden && node.description.as_deref() == Some(label) {
-                if let Some(action) = &node.on_click {
+                if let Some(action) = &node.details().on_click {
                     return Some(action.clone());
                 }
             }
@@ -1686,7 +1686,7 @@ fn desktop_navigation_keeps_player_and_opens_one_shared_companion() {
             if node.hidden {
                 return None;
             }
-            if node.description.as_deref() == Some(label) && node.on_click.is_some() {
+            if node.description.as_deref() == Some(label) && node.clickable {
                 return Some(node.bounds);
             }
             node.children.iter().find_map(|child| find(child, label))

@@ -706,6 +706,7 @@ pub(super) fn Preview(ui: Ui, layout: Layout, revision: u64) {
     Box(
         Modifier::empty()
             .absolute_offset(origin[0], origin[1])
+            .wrap_content_size(Alignment::TOP_START, true)
             .required_size(cranpose_ui::Size::new(
                 275. * scale,
                 (232. + height as f32) * scale,

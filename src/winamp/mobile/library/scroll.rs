@@ -22,7 +22,7 @@ impl LazyMetrics {
         // Measurement rounds row sizes to pixels. Ignore stale layout data
         // when switching between lists that have different row heights.
         self.state
-            .with_layout_info(|info| {
+            .with_layout_info_non_reactive(|info| {
                 info.visible_items_info
                     .first()
                     .map(|item| item.size)
