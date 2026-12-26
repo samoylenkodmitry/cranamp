@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]
+const script = html.match(/<script type="module"[^>]*>([\s\S]*?)<\/script>/)[1]
   .replace(/import init, \{[^}]*\} from .*?;/, '');
 
 async function host({ supported = true, startFails = null, serviceWorker = null, answer = null } = {}) {
@@ -119,4 +119,22 @@ test('the browser compiles its own response, whose code it keeps, while the page
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.doc.body.dataset.progress, 'known');
   assert.equal(h.boot.fill.style.width, 'calc(100.0% - 2px)');
+});
+
+test('a page whose player is gone opens the newest page, and says so when there is none', async () => {
+  const gone = html.match(/<script id="player-gone">([\s\S]*?)<\/script>/)[1];
+  const visit = async fetch => {
+    const location = { href: 'https://cranamp.test/', reloads: 0, reload() { this.reloads += 1; } };
+    const body = { dataset: {} };
+    await runInNewContext(`${gone}; playerIsGone()`, { window: { location }, document: { body }, fetch });
+    return [location.reloads, body.dataset.phase];
+  };
+  const page = (text, ok = true) => async (_, { cache }) => {
+    assert.equal(cache, 'reload');
+    return { ok, text: async () => text };
+  };
+  assert.deepEqual(await visit(page('import "./pkg/next/cranamp.js"')), [1, undefined]);
+  assert.deepEqual(await visit(page('import "./pkg/cranamp.js"')), [0, 'error']);
+  assert.deepEqual(await visit(page('Service Unavailable', false)), [0, 'error']);
+  assert.deepEqual(await visit(async () => { throw new TypeError('offline'); }), [0, 'error']);
 });

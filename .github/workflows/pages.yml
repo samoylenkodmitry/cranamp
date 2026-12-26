@@ -33,7 +33,7 @@ jobs:
         run: cargo install wasm-pack --locked
       - name: Install cranpose-build
         run: |
-          base=https://github.com/samoylenkodmitry/cranpose-build/releases/download/v0.3.0
+          base=https://github.com/samoylenkodmitry/cranpose-build/releases/download/v0.6.0
           curl -fsSLO "$base/cranpose-build-x86_64-unknown-linux-gnu.zip"
           curl -fsSLO "$base/cranpose-build-x86_64-unknown-linux-gnu.zip.sha256"
           sha256sum -c cranpose-build-x86_64-unknown-linux-gnu.zip.sha256
@@ -50,7 +50,7 @@ jobs:
       - name: Check the wasm features
         # WebKit before Safari 18 rejects a module with a feature it lacks, in
         # every iOS browser, so such a module must not replace the deployed site.
-        run: scripts/wasm_feature_floor.sh dist/pkg/cranamp_bg.wasm
+        run: scripts/wasm_feature_floor.sh dist/pkg/*/cranamp_bg.wasm
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

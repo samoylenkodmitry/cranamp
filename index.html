@@ -228,8 +228,8 @@
       <p class="boot-title">Cranamp</p>
       <div class="boot-meter" aria-hidden="true"><div class="boot-fill"></div></div>
       <p id="boot-status" class="boot-status">Loading the player&hellip;</p>
-      <p id="boot-error" class="boot-error" role="alert"></p>
-      <button id="boot-retry" class="boot-retry" type="button">Reload</button>
+      <p id="boot-error" class="boot-error" role="alert">Cranamp couldn't start: the player could not be downloaded.</p>
+      <button id="boot-retry" class="boot-retry" type="button" onclick="window.location.reload()">Reload</button>
     </div>
   </div>
   <div class="stage">
@@ -241,7 +241,22 @@
     </main>
   </div>
 
-  <script type="module">
+  <script id="player-gone">
+    // The browser may keep this page longer than its server keeps the player
+    // that it names. The import then fails, and the server's page of today
+    // names another player.
+    async function playerIsGone() {
+      const page = await fetch(window.location.href, { cache: "reload" })
+        .then((answer) => (answer.ok ? answer.text() : ""))
+        .catch(() => "");
+      if (page && !page.includes("pkg/cranamp.js")) {
+        window.location.reload();
+      } else {
+        document.body.dataset.phase = "error";
+      }
+    }
+  </script>
+  <script type="module" onerror="playerIsGone()">
     import init, { run_app, set_floating, floating_size } from "./pkg/cranamp.js";
 
     /// The floating window opens at the size the player reports for itself:
@@ -459,8 +474,6 @@
       document.getElementById("boot-error").textContent =
         `Cranamp couldn't start: ${error && error.message ? error.message : error}`;
     }
-
-    document.getElementById("boot-retry").addEventListener("click", () => window.location.reload());
 
     try {
       const probe = document.createElement("canvas");
