@@ -1,6 +1,7 @@
 # Website deployment
 
-The Skin Studio guide, privacy policy and support page are static files in `site/`.
+The Skin Studio guide, privacy policy, terms of use and support page are static
+files in `site/`.
 The VPS serves that directory directly from this repository. No Rust, Node, or
 website build is needed. The web player remains on GitHub Pages and is built by
 the Pages workflow.
@@ -44,7 +45,7 @@ docker compose exec cranamp-landing nginx -t
 Keep the untracked `site/review/` directory during deployment. It holds review
 media and is separate from the landing page.
 
-Verify `/`, `/privacy/`, `/support/`, images and HTTPS after deploying. The
+Verify `/`, `/privacy/`, `/terms/`, `/support/`, images and HTTPS after deploying. The
 download section links the App Store, Google Play, Microsoft Store and AUR
 listings, which were public on 13 October 2026.
 
