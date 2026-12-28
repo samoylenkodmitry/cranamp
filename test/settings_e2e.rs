@@ -864,8 +864,8 @@ fn enter_mobile_text(shell: &mut AppShell<HitGraphRenderer>, label: &str, value:
         cranpose_ui::Key::A,
         "a",
         cranpose_ui::Modifiers {
-            ctrl: true,
-            meta: true,
+            ctrl: !cfg!(target_vendor = "apple"),
+            meta: cfg!(target_vendor = "apple"),
             ..cranpose_ui::Modifiers::NONE
         },
     ));
